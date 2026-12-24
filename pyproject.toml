@@ -1,0 +1,23 @@
+[project]
+name = "sdr"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Simen Mathiesen", email = "simenmathiesen@outlook.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "dearpygui>=2.3.1",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "ruff>=0.17.8",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+sdr = "sdr:main"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
