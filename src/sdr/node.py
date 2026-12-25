@@ -57,10 +57,10 @@ def shift(frequency, amplitude, phase, t, outputs: list[str]):
     return {outputs[0]: amplitude * np.sin(ang_v * t + phase)}
 
 
-def binary_ask(
-    message: str, frequency, amplitude, phase, t, outputs
+def OOK_BASK(
+    message: str, frequency, amplitude, phase, symbol_rate, t, outputs
 ) -> dict[str, float | NDArray[np.float64]]:
-    T_b = 25
+    T_b = 1 / symbol_rate
     bits = np.unpackbits(np.frombuffer(message.encode(), dtype=np.uint8))
     idx = np.floor(t / T_b).astype(int) % len(bits)
     amp = amplitude * bits[idx].astype(float)
@@ -68,23 +68,28 @@ def binary_ask(
     return {outputs[0]: amp * np.cos(2 * np.pi * frequency * t + phase)}
 
 
-def demodulate_binary_ask(
-    i_filtered, q_filtered, t, outputs
+def demodulate_BASK(
+    i_filtered, q_filtered, message_length, symbol_rate, t, outputs, state
 ) -> dict[str, NDArray[np.float64]]:
-    T_b = 25
-    bit_rate = 1 / T_b
     fs = 1 / (t[1] - t[0])
-    sps = int(round(fs / bit_rate))
+    sps = int(round(fs / symbol_rate))
 
     mag = np.sqrt(i_filtered**2 + q_filtered**2)
-    levels = mag[sps // 2 :: sps]
-    levels = levels[:104]
+    state["mag"] = np.concatenate([state.get("mag", np.array([])), mag])
 
-    threshold = (levels.min() + levels.max()) / 2
-    bits = (levels > threshold).astype(np.uint8)
+    levels = state["mag"][sps // 2 :: sps]
 
-    text = np.packbits(bits).tobytes().decode("ascii", errors="replace")
-    print(text)
+    bits_count = int(message_length) * 8
+    if len(levels) >= bits_count and not state.get("decoded"):
+        levels = levels[:bits_count]
+        threshold = (levels.min() + levels.max()) / 2
+        bits = (levels > threshold).astype(np.uint8)
+        text = np.packbits(bits).tobytes().decode("ascii", errors="replace")
+        print(text)
+        state["decoded"] = True
+        state["bits"] = bits
+
+    bits = state.get("bits", np.zeros(1))
     bit_signal = np.resize(np.repeat(bits.astype(np.float64), sps), len(t))
     return {outputs[0]: bit_signal}
 
@@ -105,6 +110,7 @@ class Node:
     values: dict[str, Any] = field(default_factory=dict)
     stateful: bool = False
     state: dict[str, Any] = field(default_factory=dict)
+    const_outputs: set[str] = field(default_factory=set)
 
     @staticmethod
     def const(
@@ -115,13 +121,19 @@ class Node:
     ):
         if inputs is None:
             inputs = []
+
+        value_type = ParamType.Float
+        if isinstance(value, str):
+            value_type = ParamType.String
+
         node = Node(
             label=label,
             inputs=inputs,
-            params={"value": {"value": value, "width": 200}},
+            params={"value": {"value": value, "width": 200, "type": value_type}},
             outputs=["value"],
             func=const_value,
             func_id=func_id,
+            const_outputs={"value"},
         )
         return node
 
@@ -232,27 +244,24 @@ class Node:
         return node
 
     @staticmethod
-    def binary_ask(
-        label: str = "Binary ASK Modulator/Transmitter",
+    def OOK_BASK(
+        label: str = "OOK BASK Modulator",
         frequency: float = 3.0,
         amplitude: float = 1.0,
         phase: float = 0.0,
+        symbol_rate: float = 1,
         out_name: str = "modulated_signal",
         inputs: list[str] | None = None,
-        func_id="binary_ask_signal",
+        func_id="OOK_BASK_signal",
     ):
         if inputs is None:
-            inputs = []
+            inputs = ["message"]
 
         params = {
-            "message": {
-                "value": "Hello, World!",
-                "width": 300,
-                "type": ParamType.String,
-            },
             "frequency": {"value": frequency, "width": 200},
             "amplitude": {"value": amplitude, "width": 200},
             "phase": {"value": phase, "width": 200},
+            "symbol_rate": {"value": symbol_rate, "width": 200},
         }
 
         node = Node(
@@ -260,27 +269,32 @@ class Node:
             inputs=inputs,
             params=params,
             outputs=[out_name],
-            func=binary_ask,
+            func=OOK_BASK,
             func_id=func_id,
         )
         return node
 
     @staticmethod
-    def demodulate_binary_ask(
-        label: str = "Binary ASK Demodulator",
+    def demodulate_BASK(
+        label: str = "BASK Demodulator",
+        symbol_rate: float = 1,
         out_name: str = "demodulated_signal",
         inputs: list[str] | None = None,
-        func_id="demodulate_binary_ask",
+        func_id="demodulate_BASK",
     ):
         if inputs is None:
-            inputs = ["I_filtered_signal", "Q_filtered_signal"]
+            inputs = ["I_filtered_signal", "Q_filtered_signal", "message_length"]
+
+        params = {"symbol_rate": {"value": symbol_rate, "width": 200}}
 
         node = Node(
             label=label,
             inputs=inputs,
+            params=params,
             outputs=[out_name],
-            func=demodulate_binary_ask,
+            func=demodulate_BASK,
             func_id=func_id,
+            stateful=True,
         )
         return node
 

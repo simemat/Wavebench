@@ -77,10 +77,10 @@ class Graph:
         return node.values
 
     def handle_right_click(self, node: Node, node_id: int):
-        print(node_id)
+        pass
 
     def handle_left_click(self, node: Node, node_id: int):
-        print(node_id)
+        pass
 
     def serializable(self) -> dict:
         return {

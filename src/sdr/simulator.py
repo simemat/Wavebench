@@ -48,6 +48,9 @@ class Simulator:
             if node.stateful:
                 node.state.clear()
         ids = {f"{n_id}_{v}" for n_id, n in self.graph.nodes.items() for v in n.outputs}
+        ids -= {
+            f"{n_id}_{v}" for n_id, n in self.graph.nodes.items() for v in n.const_outputs
+        }
         self.store.prune(ids)  # delete all data from non-existent nodes
         for id in ids:
             self.store.add_store(id)  # clear/add ids
@@ -82,6 +85,8 @@ class Simulator:
             for id, node in self.order:
                 self.graph.run(node, t)
                 for v in node.outputs:
+                    if v in node.const_outputs:
+                        continue
                     value = np.broadcast_to(np.asarray(node.values[v]), t.shape)
                     series = self.store.store[f"{id}_{v}"]
                     series.x.extend(t)

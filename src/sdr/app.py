@@ -2,6 +2,8 @@ from collections.abc import Callable
 from graphlib import CycleError, TopologicalSorter
 import threading
 
+from typing import Any
+
 import dearpygui.dearpygui as dpg
 
 from sdr.file import FileManager
@@ -11,11 +13,21 @@ from sdr.simulator import Simulator
 from sdr.ui.debug import DebugView
 from sdr.ui.panels import PanelManager
 from sdr.ui.plot import GraphView
-from sdr.ui.theme import apply_scale
+from sdr.ui.theme import apply_scale, node_zoom_theme, zoom_font
 from sdr.ui.toolbar import Toolbar, ToolbarItemType
 
 
 class App:
+    NODE_FACTORIES: dict[str, Callable[[], Node]] = {
+        "Const": lambda: Node.const(0.0),
+        "Oscillating": Node.oscillating,
+        "Low Pass Filter": Node.lpf,
+        "Mixer": Node.mixer,
+        "Shift": Node.shift,
+        "BASK": Node.OOK_BASK,
+        "Demodulate BASK": Node.demodulate_BASK,
+    }
+
     def _mouse_callback(self, sender, app_data):
         if app_data == 0:
             self.handle_left_click()
@@ -58,20 +70,26 @@ class App:
             return
 
         with dpg.window(popup=True, pos=pos) as self.context_menu:
-            dpg.add_button(
-                label="New Node",
-                parent=self.context_menu,
-                user_data=pos,
-                callback=self.on_new_node,
-            )
+            with dpg.menu(label="New Node", parent=self.context_menu):
+                for name in self.NODE_FACTORIES:
+                    dpg.add_menu_item(
+                        label=name,
+                        user_data=(name, pos),
+                        callback=self.on_new_node,
+                    )
 
             if node is not None:
                 dpg.add_button(label="Delete Node", parent=self.context_menu)
 
     def on_new_node(self, sender, app_data, user_data):
-        with dpg.window(popup=True):
-            dpg.add_text("Node Name")
-            dpg.add_input_text()
+        name, pos = user_data
+        node = self.NODE_FACTORIES[name]()
+        ui = self.add_node(node)
+        dpg.set_item_pos(ui, pos)
+
+        if self.context_menu and dpg.does_item_exist(self.context_menu):
+            dpg.delete_item(self.context_menu)
+            self.context_menu = None
 
     def _delink_callback(self, sender, app_data):
         dpg.delete_item(app_data)
@@ -128,6 +146,9 @@ class App:
     def add_func(self, id: str, factory: Callable[[], Callable]):
         self.func_registry[id] = factory
 
+    def add_pattern(self, name: str, pattern: Callable[..., Any]):
+        self.simulator.store.add_pattern(name, pattern)
+
     def data_view(self):
         pass
 
@@ -149,18 +170,22 @@ class App:
             self.simulator.start = float(app_data)
         elif item == "end":
             self.simulator.end = float(app_data)
-        elif item == "steps":
+        elif item == "sample_rate":
             self.simulator.fs = float(app_data)
 
     def __init__(
         self,
         start: float,
         end: float,
-        steps: float = 0.1,
+        fs: float = 10,
         label="App",
         scale: None | float = None,
     ):
         dpg.create_context()
+
+        font = zoom_font(1.0)
+        if font is not None:
+            dpg.bind_font(font)
 
         if scale is not None:
             apply_scale(scale)
@@ -182,11 +207,13 @@ class App:
         self.pin_meta: dict[str, tuple[int | str, str, str]] = {}
         self.link_edges: dict[int | str, Edge] = {}
         self.func_registry: dict[str, Callable[[], Callable]] = {}
-        self.simulator = Simulator(start=start, end=end, fs=steps, block_size=10000)
+        self.simulator = Simulator(start=start, end=end, fs=fs, block_size=10000)
         self.graph_view = GraphView(self.simulator.store, self.window)
         self.debug_view = DebugView(self.simulator.graph)
         self._run_thread = None
         self.context_menu = None
+        self.zoom = 1.0
+        self._zoom_theme = None
 
         self.toolbar.add_item(
             ToolbarItemType.InputText,
@@ -204,12 +231,13 @@ class App:
         )
         self.toolbar.add_item(
             ToolbarItemType.InputText,
-            "steps",
+            "sample_rate",
             self.toolbar_value_change,
-            label="Steps",
+            label="Sample Rate",
             value=self.simulator.fs,
         )
         self.toolbar.add_item(ToolbarItemType.Button, "run", self.run, label="Run")
+        self._build_zoom_bar()
 
         with dpg.menu(label="File", parent=self.menu_bar):
             dpg.add_menu_item(label="Save", callback=self.save)
@@ -227,6 +255,87 @@ class App:
 
         with dpg.handler_registry():
             dpg.add_mouse_click_handler(callback=self._mouse_callback)
+            dpg.add_mouse_wheel_handler(callback=self._on_pan_wheel)
+            for key, direction in (
+                (dpg.mvKey_Left, (1, 0)),
+                (dpg.mvKey_Right, (-1, 0)),
+                (dpg.mvKey_Up, (0, 1)),
+                (dpg.mvKey_Down, (0, -1)),
+            ):
+                dpg.add_key_down_handler(
+                    key=key, callback=self._on_pan_key, user_data=direction
+                )
+
+    def _build_zoom_bar(self):
+        with dpg.group(horizontal=True, parent=self.toolbar.toolbar):
+            dpg.add_button(
+                label="-", width=24, callback=self._on_zoom, user_data=1 / 1.15
+            )
+            dpg.add_text("100%", tag="zoom_label")
+            dpg.add_button(label="+", width=24, callback=self._on_zoom, user_data=1.15)
+
+    def _apply_node_theme(self):
+        t = node_zoom_theme(self.zoom)
+        dpg.bind_item_theme(self.node_editor, t)
+        if self._zoom_theme is not None:
+            dpg.delete_item(self._zoom_theme)
+        self._zoom_theme = t
+
+    PAN_SPEED = 30
+    KEY_PAN_SPEED = 8
+
+    def _pan(self, dx, dy):
+        for ui in self.dpg_node.values():
+            x, y = dpg.get_item_pos(ui)
+            dpg.set_item_pos(ui, [x + dx, y + dy])
+
+    def _on_pan_wheel(self, sender, app_data):
+        if not dpg.is_item_hovered(self.node_editor):
+            return
+
+        if dpg.is_key_down(dpg.mvKey_LShift):
+            self._pan(app_data * self.PAN_SPEED, 0)
+        else:
+            self._pan(0, -app_data * self.PAN_SPEED)
+
+    def _on_pan_key(self, sender, app_data, user_data):
+        if not dpg.is_item_hovered(self.node_editor):
+            return
+
+        dx, dy = user_data
+        self._pan(dx * self.KEY_PAN_SPEED, dy * self.KEY_PAN_SPEED)
+
+    def _param_width(self, attrs) -> int:
+        return max(1, int((attrs.get("width") or 150) * self.zoom))
+
+    def _bind_zoom_font(self, *uis):
+        font = zoom_font(self.zoom)
+        if font is None:
+            return
+        for ui in uis:
+            dpg.bind_item_font(ui, font)
+
+    def _on_zoom(self, sender, app_data, user_data):
+        new_zoom = min(max(self.zoom * user_data, 0.4), 2.5)
+        step = new_zoom / self.zoom
+        if abs(step - 1.0) < 1e-9:
+            return
+        self.zoom = new_zoom
+
+        positions = {ui: dpg.get_item_pos(ui) for ui in self.dpg_node.values()}
+        if positions:
+            cx = sum(p[0] for p in positions.values()) / len(positions)
+            cy = sum(p[1] for p in positions.values()) / len(positions)
+            for ui, (x, y) in positions.items():
+                dpg.set_item_pos(ui, [cx + (x - cx) * step, cy + (y - cy) * step])
+
+        for node, ui in self.dpg_node.items():
+            for name, attrs in node.params.items():
+                dpg.configure_item(f"param_{ui}_{name}", width=self._param_width(attrs))
+
+        self._apply_node_theme()
+        self._bind_zoom_font(*self.dpg_node.values())
+        dpg.set_value("zoom_label", f"{round(self.zoom * 100)}%")
 
     def _on_param(self, sender, value, user_data):
         node, name = user_data
@@ -259,7 +368,7 @@ class App:
             row = dpg.add_node_attribute(
                 parent=ui, attribute_type=dpg.mvNode_Attr_Static
             )
-            width = attrs.get("width") or 150
+            width = self._param_width(attrs)
             if attrs.get("type") == ParamType.String:
                 dpg.add_input_text(
                     label=name,
@@ -292,6 +401,8 @@ class App:
             )
             self.pin_meta[pin_tag] = (ui, name, "out")
             dpg.add_text(name, parent=pin)
+
+        self._bind_zoom_font(ui)
 
         return node_id
 
@@ -345,7 +456,7 @@ class App:
     def start(self, title: str = "App Title"):
         self.toolbar.update_item("start", value=self.simulator.start)
         self.toolbar.update_item("end", value=self.simulator.end)
-        self.toolbar.update_item("steps", value=self.simulator.fs)
+        self.toolbar.update_item("sample_rate", value=self.simulator.fs)
 
         self._auto_layout(col_width=500, row_height=250)
         dpg.create_viewport(title=title)

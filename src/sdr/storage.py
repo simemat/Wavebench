@@ -60,6 +60,7 @@ class DataStorage:
     func_registry: dict[str, Callable[..., dict[str, Any]]] = field(
         default_factory=dict
     )
+    pattern_registry: dict[str, Callable[..., Any]] = field(default_factory=dict)
     block_size: int = 3000
 
     def add_store(self, id: int | str, xlabel="x", ylabel="y"):
@@ -72,6 +73,9 @@ class DataStorage:
         series.x.clear()
         series.y.clear()
         return 1
+
+    def add_pattern(self, name: str, pattern: Callable[..., Any]):
+        self.pattern_registry[name] = pattern
 
     def update(
         self,
