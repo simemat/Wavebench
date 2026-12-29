@@ -1,6 +1,6 @@
 import dearpygui.dearpygui as dpg
 
-from sdr.graph import Graph
+from sdr.node import Graph
 
 
 class DebugView:

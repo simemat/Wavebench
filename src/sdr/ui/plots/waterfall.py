@@ -79,7 +79,9 @@ class WaterfallPlot(Plot):
         self._close_popup()
 
         N = self.N
-        key = f"wf_{real_key}_{imag_key}"
+        if (real_key, imag_key, N) in self.entries.values():
+            return
+
         heats = self._compute_waterfall(real_key, imag_key, N)
         if heats is None:
             return
@@ -91,7 +93,8 @@ class WaterfallPlot(Plot):
             show=True,
         )
 
-        self._create_waterfall_texture(key, heats)
+        plot = dpg.add_plot(parent=self.container)
+        self._create_waterfall_texture(plot, heats)
 
         t = np.asarray(self.store.store.get(real_key).x.get())
         fs = 1 / (t[1] - t[0])
@@ -103,21 +106,25 @@ class WaterfallPlot(Plot):
         bounds_min = [freqs[0] - df / 2, t0]
         bounds_max = [freqs[-1] + df / 2, t1]
 
-        plot = dpg.add_plot(parent=self.container)
-        self.entries[key] = (real_key, imag_key, N)
-        self._register(key, plot)
+        self._register(plot, (real_key, imag_key, N))
 
         dpg.add_plot_axis(
             dpg.mvXAxis, label="Frequency (Hz)", auto_fit=True, parent=plot
         )
         with dpg.plot_axis(dpg.mvYAxis, label="Time (s)", auto_fit=True, parent=plot):
             dpg.add_image_series(
-                f"waterfall_{key}",
+                f"waterfall_{plot}",
                 bounds_min=bounds_min,
                 bounds_max=bounds_max,
                 uv_min=[0, 1],
                 uv_max=[1, 0],
             )
+
+    def destroy(self, plot_id):
+        super().destroy(plot_id)
+        self._tex_buffers.pop(plot_id, None)
+        if dpg.does_item_exist(f"waterfall_{plot_id}"):
+            dpg.delete_item(f"waterfall_{plot_id}")
 
     def update(self):
         for key, (real_key, imag_key, N) in self.entries.items():

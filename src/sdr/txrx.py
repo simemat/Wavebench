@@ -1,8 +1,10 @@
 import numpy as np
 
 from sdr.app import App
-from sdr.graph import Graph
+from sdr.node import Graph
 from sdr.node import Node
+from sdr.node.funcs import *
+from sdr.storage import Vector
 
 a = 0
 b = 3000
@@ -47,7 +49,7 @@ def through_antenna(signal, t):
 
 def tx_antenna(signal, distance, angle, t, _):
     currents = through_antenna(signal, t)
-    return {"field": np.real(E(currents, angle, distance, t)), "polarisation": F(angle)}
+    return {"field": np.real(E(currents, angle, distance, t))}
 
 
 def V_oc(E, angle):
@@ -59,102 +61,43 @@ def rx_antenna(E, angle, t, _):
     return {"voltage": Z0 * through_antenna(v_oc, t)}
 
 
-tx_antenna_node = Node(
-    "Half-Wave Dipole Antenna",
-    inputs=["signal", "distance", "angle"],
-    outputs=["field", "polarisation"],
-    func=tx_antenna,
-    func_id="transmitter",
-)
-
-rx_antenna_node = Node(
-    "Receiver Dipole Antenna",
-    inputs=["E", "angle"],
-    outputs=["voltage"],
-    func=rx_antenna,
-    func_id="receiver",
-)
-
-
 def msg_len(msg, *args):
     return {"message_length": len(msg)}
 
 
-graph = Graph()
+def calc_angle_dist(gs_pos, sat_pos, t, _):
+    bv = sat_pos.values
+    av = np.broadcast_to(gs_pos.values, bv.shape)
+    a = np.linalg.norm(av, axis=1)
+    dist = np.linalg.norm(av - bv, axis=1)
 
-message = Node.const(msg, label="Message")
-message_length = Node(
-    label="Message Length",
-    inputs=["message"],
-    outputs=["message_length"],
-    func=msg_len,
-    func_id="message_length",
-    const_outputs={"message_length"},
-)
-signal = Node.OOK_BASK(frequency=0.435, phase=p, symbol_rate=symbol_rate)
-LO_node = Node.oscillating(
-    label="LO Node", frequency=0.435, phase=p, out_name="LO_signal"
-)
-shift_node = Node.shift(frequency=0.435, phase=p)
-Q_mixer_node = Node.mixer(label="Q Mixer Node", out_name="Q_mixed_signal")
-I_mixer_node = Node.mixer(label="I Mixer Node", out_name="I_mixed_signal")
+    rel = bv - av
+    sin_el = np.sum(rel * av, axis=1) / (dist * a)
+    angle = np.arcsin(np.clip(sin_el, -1.0, 1.0))
 
-Q_LPF_node = Node.lpf(
-    label="Q Low Pass Filter",
-    order=4,
-    f_cut=0.2,
-    out_name="Q_filtered_signal",
-)
+    return {
+        "distance": dist,
+        "angle": angle,
+    }
 
-I_LPF_node = Node.lpf(
-    label="I Low Pass Filter",
-    order=4,
-    f_cut=0.2,
-    out_name="I_filtered_signal",
-)
-
-ASK_demodulator = Node.demodulate_BASK(symbol_rate=symbol_rate)
 
 app = App(a, b, n, scale=1.6)
-
 app.add_pattern("F", F)
 
-# TX/RX
-dist_node = app.add_node(Node.const(d, label="Distance"))
-angle_node = app.add_node(Node.const(angle, label="Angle"))
-app.add_node(tx_antenna_node)
-app.add_node(rx_antenna_node)
+app.add_func("const", lambda: const_value)
+app.add_func("oscillating", lambda: signal_generator_cos)
+app.add_func("lpf", lambda: lpf)
+app.add_func("mixer", lambda: mixer)
+app.add_func("shift", lambda: shift)
+app.add_func("modulator", lambda: OOK_BASK)
+app.add_func("demodulator", lambda: demodulate_BASK)
+app.add_func("orbiting", lambda: orbiting)
 
-# SDR
-app.add_node(message)
-app.add_node(message_length)
-app.add_node(signal)
-app.add_node(LO_node)
-app.add_node(shift_node)
-app.add_node(I_mixer_node)
-app.add_node(Q_mixer_node)
-app.add_node(Q_LPF_node)
-app.add_node(I_LPF_node)
-app.add_node(ASK_demodulator)
+app.add_func("transmitter", lambda: tx_antenna)
+app.add_func("receiver", lambda: rx_antenna)
+app.add_func("message_length", lambda: msg_len)
+app.add_func("calc_angle_dist", lambda: calc_angle_dist)
 
-# TX/RX
-app.connect(signal, "modulated_signal", tx_antenna_node, "signal")
-app.connect(dist_node, "value", tx_antenna_node, "distance")
-app.connect(angle_node, "value", tx_antenna_node, "angle")
-app.connect(tx_antenna_node, "field", rx_antenna_node, "E")
-
-# SDR
-app.connect(angle_node, "value", rx_antenna_node, "angle")
-app.connect(message, "value", signal, "message")
-app.connect(message, "value", message_length, "message")
-app.connect(LO_node, "LO_signal", I_mixer_node, "lo")
-app.connect(rx_antenna_node, "voltage", I_mixer_node, "signal")
-app.connect(rx_antenna_node, "voltage", Q_mixer_node, "signal")
-app.connect(shift_node, "shifted_signal", Q_mixer_node, "lo")
-app.connect(Q_mixer_node, "Q_mixed_signal", Q_LPF_node, "signal")
-app.connect(I_mixer_node, "I_mixed_signal", I_LPF_node, "signal")
-app.connect(message_length, "message_length", ASK_demodulator, "message_length")
-app.connect(I_LPF_node, "I_filtered_signal", ASK_demodulator, "I_filtered_signal")
-app.connect(Q_LPF_node, "Q_filtered_signal", ASK_demodulator, "Q_filtered_signal")
-
-app.start("RF Physics Sim")
+app.start(
+    "RF Physics Sim", json_file="/home/simenmathiesen/Documents/fysikk/sdr/test.json"
+)

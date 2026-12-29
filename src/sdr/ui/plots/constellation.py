@@ -14,6 +14,9 @@ class ConstellationPlot(Plot):
         b = dpg.get_value(self.components.get("Second"))
         self._close_popup()
 
+        if (a, b) in self.entries.values():
+            return
+
         x = np.asarray(self.store.store.get(a).y.get(), dtype=float64)
         y = np.asarray(self.store.store.get(b).y.get(), dtype=float64)
         n = min(len(x), len(y))
@@ -24,10 +27,8 @@ class ConstellationPlot(Plot):
             idx = np.random.default_rng(0).choice(n, self.MAX_POINTS, replace=False)
             x, y = x[idx], y[idx]
 
-        key = f"constellation_{a}_{b}"
         plot = dpg.add_plot(parent=self.container)
-        self.entries[key] = (a, b)
-        self._register(key, plot)
+        self._register(plot, (a, b))
 
         dpg.add_plot_axis(dpg.mvXAxis, label=a, auto_fit=True, parent=plot)
         with dpg.plot_axis(dpg.mvYAxis, label=b, auto_fit=True, parent=plot):

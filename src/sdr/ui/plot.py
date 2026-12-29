@@ -1,8 +1,10 @@
 import dearpygui.dearpygui as dpg
+import numpy as np
 
 from sdr.storage import DataStorage
 from sdr.ui.plots.base import Plot
 from sdr.ui.plots.constellation import ConstellationPlot
+from sdr.ui.plots.orbit import OrbitPlot
 from sdr.ui.plots.polar import PolarPlot
 from sdr.ui.plots.spectrum import SpectrumPlot
 from sdr.ui.plots.waterfall import WaterfallPlot
@@ -12,6 +14,7 @@ CHART_TYPES: dict[str, type[Plot]] = {
     "constellation": ConstellationPlot,
     "spectrum": SpectrumPlot,
     "polar": PolarPlot,
+    "orbit": OrbitPlot,
 }
 
 
@@ -19,7 +22,8 @@ class GraphView:
     def __init__(self, graph_data: DataStorage, window):
         self.plots = None
         self.store = graph_data
-        self.plot_series: dict[str, str | int] = dict()
+        # raw series: content key -> dpg plot id. chart plots: dpg plot id -> owning Plot.
+        self.plot_series: dict[str | int, str | int | Plot] = dict()
         self.group = None
         self.window = window
         self.popup = None
@@ -34,6 +38,22 @@ class GraphView:
         if waterfall is not None:
             waterfall.update()
 
+        orbit = self.chart_plots.get("orbit")
+        if orbit is not None:
+            orbit.update()
+
+        polar = self.chart_plots.get("polar")
+        if polar is not None:
+            polar.update()
+
+        const = self.chart_plots.get("constellation")
+        if const is not None:
+            const.update()
+
+        spectrum = self.chart_plots.get("spectrum")
+        if spectrum is not None:
+            spectrum.update()
+
         for key in self.plot_series:
             if waterfall is not None and key in waterfall.entries:
                 continue
@@ -41,7 +61,10 @@ class GraphView:
             series = self.store.store.get(key)
             if series is None:
                 continue
-            dpg.set_value(f"series_{key}", [series.x.get(), series.y.get()])
+            y = np.asarray(series.y.get())
+            if y.ndim > 1:
+                y = y[:, -1]
+            dpg.set_value(f"series_{key}", [series.x.get(), y])
 
     def build(self, parent):
         self.group = dpg.add_child_window(
@@ -97,6 +120,14 @@ class GraphView:
         self.plot_series = dict()
         self.chart_plots = dict()
 
+    def remove_plot(self, plot_id):
+        """Delete one chart plot instance, wherever it came from."""
+        owner = self.plot_series.pop(plot_id, None)
+        if not isinstance(owner, Plot):
+            return
+        owner.destroy(plot_id)
+        dpg.configure_item(self.plots, rows=len(self.plot_series))
+
     def on_chart_type_select(self, sender, app_data, user_data):
         self.popup = dpg.add_window(
             label="Choose chart components",
@@ -121,6 +152,11 @@ class GraphView:
             self.plot_series[key] = plot
             dpg.configure_item(self.plots, rows=len(self.plot_series))
             dpg.add_plot_legend(parent=plot)
+            x = series.x.vector.values
+            y = np.asarray(series.y.vector.values)
+            print(x, y)
+            if np.ndim(y) > 1:
+                y = y[:, -1]
             dpg.add_plot_axis(
                 dpg.mvXAxis, auto_fit=True, label=series.x.label, parent=plot
             )
@@ -128,8 +164,8 @@ class GraphView:
                 dpg.mvYAxis, auto_fit=True, label=series.y.label, parent=plot
             ):
                 dpg.add_line_series(
-                    series.x.values,
-                    series.y.values,
+                    x,
+                    y,
                     label=key,
                     tag=f"series_{key}",
                 )

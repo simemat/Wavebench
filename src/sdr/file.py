@@ -1,13 +1,18 @@
 import json
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 from typing import Any
 
 
 class FileManager:
     @staticmethod
     def serialize(data: dict[str, Any]):
-        graph_json = json.dumps(data)
+        try:
+            graph_json = json.dumps(data)
+        except TypeError as e:
+            messagebox.showerror("Save failed", f"Could not serialize data: {e}")
+            return None
+
         root = tk.Tk()
         root.withdraw()
         path = filedialog.asksaveasfilename(
@@ -17,10 +22,14 @@ class FileManager:
         root.destroy()
 
         if not path:
-            return
+            return None
 
-        with open(path, "w") as f:
-            f.write(graph_json)
+        try:
+            with open(path, "w") as f:
+                f.write(graph_json)
+        except OSError as e:
+            messagebox.showerror("Save failed", f"Could not write file: {e}")
+            return None
 
         return path
 
@@ -30,5 +39,18 @@ class FileManager:
         if not path:
             return None
 
-        with open(path) as f:
-            return json.load(f)
+        try:
+            with open(path) as f:
+                return json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            messagebox.showerror("Load failed", f"Could not read file: {e}")
+            return None
+
+    @staticmethod
+    def get_file(path: str):
+        try:
+            with open(path) as f:
+                return json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            messagebox.showerror("Load failed", f"Could not read file: {e}")
+            return None

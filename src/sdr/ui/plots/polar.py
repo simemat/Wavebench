@@ -28,10 +28,14 @@ class PolarPlot(Plot):
         )
 
     def create(self, sender=None, app_data=None, user_data=None):
+        self.pattern_registry = user_data
         func_key = dpg.get_value(self.components.get("Function"))
         self._close_popup()
 
-        func = self.store.pattern_registry[func_key]
+        if func_key in self.entries.values():
+            return
+
+        func = self.pattern_registry[func_key]
         if func is None:
             return
 
@@ -43,10 +47,8 @@ class PolarPlot(Plot):
         x = r * np.sin(theta)
         y = r * np.cos(theta)
 
-        key = f"polar_{func_key}"
         plot = dpg.add_plot(parent=self.container, equal_aspects=True)
-        self.entries[key] = func_key
-        self._register(key, plot)
+        self._register(plot, func_key)
 
         outer_r = r.max()
         dpg.add_plot_axis(dpg.mvXAxis, label="x", auto_fit=True, parent=plot)
