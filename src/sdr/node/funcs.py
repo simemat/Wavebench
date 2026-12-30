@@ -1,6 +1,7 @@
 import numpy as np
 from numpy.typing import NDArray
 from scipy.signal import butter, sosfilt, sosfilt_zi
+from scipy.ndimage import minimum_filter1d, maximum_filter1d
 
 from sdr.storage import Vector
 
@@ -75,11 +76,14 @@ def demodulate_BASK(
     state["mag"] = np.concatenate([state.get("mag", np.array([])), mag])
 
     levels = state["mag"][sps // 2 :: sps]
+    window = 17
 
     bits_count = int(message_length) * 8
     if len(levels) >= bits_count and not state.get("decoded"):
         levels = levels[:bits_count]
-        threshold = (levels.min() + levels.max()) / 2
+        low = minimum_filter1d(levels, window)
+        high = maximum_filter1d(levels, window)
+        threshold = (low + high) / 2
         bits = (levels > threshold).astype(np.uint8)
         text = np.packbits(bits).tobytes().decode("ascii", errors="replace")
         print(text)
@@ -122,3 +126,9 @@ def orbiting(position, trajectory, mass, t, outputs, state):
         outputs[0]: pos_out,
         outputs[1]: traj_out,
     }
+
+
+def ground_station(
+    sat_pos, sat_angle, uplink_freq, downlink_freq, position, t, outputs, state
+):
+    return {outputs[0]: 0}

@@ -1,3 +1,5 @@
+import inspect
+
 from collections.abc import Callable
 from dataclasses import dataclass, field
 import datetime
@@ -24,6 +26,7 @@ class Simulator:
     graph: Graph = field(default_factory=Graph)
     block_size: int = 5000
     running: bool = field(default=False)
+    func_registry: dict[str, Callable[[], Callable]] = field(default_factory=dict)
 
     def __post_init__(self):
         self.store: DataStorage = DataStorage(block_size=self.block_size)
@@ -107,7 +110,8 @@ class Simulator:
     @staticmethod
     def _build_node(n: dict, func_registry: dict[str, Callable[[], Callable]]) -> Node:
         func_id = n["func_id"]
-        func = func_registry[func_id]() if func_id is not None else None
+        print(func_registry)
+        func = func_registry[func_id] if func_id is not None else None
 
         params = {}
         for name, p in n["params"].items():
@@ -118,7 +122,7 @@ class Simulator:
             if isinstance(value, dict) and set(value) == {"values", "dim"}:
                 p["value"] = Vector(np.asarray(value["values"]))
             elif p.get("type") == ParamType.Vector and isinstance(value, list):
-                p["value"] = tuple(value)
+                p["value"] = list(value)
             params[name] = p
 
         state = {}
@@ -202,3 +206,13 @@ class Simulator:
             "store": self.store.serializable(),
             **self.graph.serializable(),
         }
+
+    def add_func(self, id: str, func: Callable[..., Any]):
+        self.func_registry[id] = func
+
+    def add_funcs(self, module):
+        callables = {
+            name: obj for name, obj in inspect.getmembers(module) if callable(obj)
+        }
+        for name, obj in callables.items():
+            self.add_func(name, obj)

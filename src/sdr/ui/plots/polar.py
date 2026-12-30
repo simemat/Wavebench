@@ -62,8 +62,6 @@ class PolarPlot(Plot):
 
         dpg.draw_circle((0, 0), outer_r, parent=plot, color=(31, 95, 168))
         for name, angle in angles.items():
-            f = np.abs(func(angle))
-            print(angle, f)
             dpg.draw_text(
                 (outer_r * np.sin(angle), outer_r * np.cos(angle)),
                 name,

@@ -154,7 +154,6 @@ class GraphView:
             dpg.add_plot_legend(parent=plot)
             x = series.x.vector.values
             y = np.asarray(series.y.vector.values)
-            print(x, y)
             if np.ndim(y) > 1:
                 y = y[:, -1]
             dpg.add_plot_axis(

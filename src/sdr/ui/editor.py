@@ -55,7 +55,7 @@ class NodeEditor:
                 height=-1,
             )
 
-        with dpg.handler_registry():
+        with dpg.handler_registry() as self.handler_registry:
             dpg.add_mouse_click_handler(callback=self._mouse_callback)
             dpg.add_mouse_wheel_handler(callback=self._on_pan_wheel)
             for key, direction in (
@@ -104,48 +104,20 @@ class NodeEditor:
             self.pin_meta[pin_tag] = (node_id, name, "in")
             dpg.add_text(name, parent=pin)
 
-        for name, attrs in node.params.items():
-            param_tag = f"param_{ui}_{name}"
-            row = dpg.add_node_attribute(
-                parent=ui, attribute_type=dpg.mvNode_Attr_Static
+        row = dpg.add_node_attribute(
+            parent=ui, attribute_type=dpg.mvNode_Attr_Static, tag=f"param_row_{ui}"
+        )
+        with dpg.group(horizontal=True, parent=row):
+            dpg.add_text("Parameters")
+            dpg.add_button(
+                label="+",
+                width=max(1, int(24 * self.zoom)),
+                user_data=(node, node_id, ui),
+                callback=self.on_node_param,
             )
-            width = self._param_width(attrs)
-            if attrs.get("type") == ParamType.String:
-                dpg.add_input_text(
-                    label=name,
-                    parent=row,
-                    default_value=attrs["value"],
-                    tag=param_tag,
-                    width=width,
-                    user_data=(node, name),
-                    callback=self._on_param,
-                )
-            elif attrs.get("type") == ParamType.Vector:
-                dim = len(attrs.get("value"))
-                dpg.add_text(name, parent=row)
-                for i in range(dim):
-                    n = str(i)
-                    dpg.add_input_float(
-                        label=i,
-                        parent=row,
-                        default_value=attrs["value"][i],
-                        tag=param_tag + n,
-                        user_data=(node, name + n),
-                        callback=self._on_param,
-                    )
-            else:
-                print(attrs)
-                dpg.add_input_float(
-                    label=name,
-                    parent=row,
-                    default_value=attrs["value"],
-                    step=0,
-                    tag=param_tag,
-                    width=width,
-                    user_data=(node, name),
-                    callback=self._on_param,
-                )
 
+        for name, attrs in node.params.items():
+            self._add_param_row(name, attrs, row, ui, node)
         for name in node.outputs:
             pin_tag = f"pin_out_{ui}_{name}"
             pin = dpg.add_node_attribute(
@@ -173,6 +145,70 @@ class NodeEditor:
 
         self._bind_zoom_font(ui)
         return ui
+
+    def _add_param_row(self, name, attrs, row, ui, node):
+        width = self._param_width(attrs)
+
+        input_float = lambda n, v, t, ud: dpg.add_input_float(
+            label=n,
+            parent=row,
+            default_value=v,
+            tag=t,
+            width=width,
+            user_data=ud,
+            callback=self._on_param,
+        )
+        param_tag = f"param_{ui}_{name}"
+        if attrs.get("type") == ParamType.String:
+            dpg.add_input_text(
+                label=name,
+                parent=row,
+                default_value=attrs["value"],
+                tag=param_tag,
+                width=width,
+                callback=self._on_param,
+            )
+        elif attrs.get("type") == ParamType.Vector:
+            dim = len(attrs.get("value"))
+            dpg.add_text(name, parent=row)
+            for i in range(dim):
+                n = str(i)
+                input_float(i, attrs["value"][i], param_tag + n, (node, name, i))
+        else:
+            input_float(name, attrs["value"], param_tag, (node, name))
+
+    def on_node_param(self, sender, app_data, user_data):
+        node, node_id, ui = user_data
+
+        def add_param(sender, app_data, user_data):
+            name_id, param_type_id = user_data
+            name, param_type = dpg.get_values([name_id, param_type_id])
+            ptype = ParamType[param_type]
+            default = {"Float": 0.0, "String": "", "Vector": (0.0, 0.0, 0.0)}[
+                param_type
+            ]
+            param_row = f"param_row_{ui}"
+            attrs = {
+                "value": default,
+                "type": ptype,
+                "width": 150,
+            }
+            node.params[name] = attrs
+            self._add_param_row(name, attrs, param_row, ui, node)
+
+        pos = dpg.get_item_pos(sender)
+        with dpg.window(label="Node Parameter", popup=True, autosize=True, pos=pos):
+            with dpg.group(horizontal=True):
+                name = dpg.add_input_text(hint="Node Name", width=150)
+
+            with dpg.group(horizontal=True):
+                dpg.add_text("Node Type")
+                param_type = dpg.add_combo(
+                    items=list(ParamType.__members__.keys()), width=120
+                )
+            dpg.add_button(
+                label="Add", user_data=(name, param_type), callback=add_param
+            )
 
     def connect(
         self, src: Node | int | str, out: str, dst: Node | int | str, inp: str
@@ -321,8 +357,16 @@ class NodeEditor:
             dpg.set_value(self.zoom_label, f"{round(self.zoom * 100)}%")
 
     def _on_param(self, sender, value, user_data):
-        node, name = user_data
-        node.params[name]["value"] = value
+        if len(user_data) == 3:
+            node, name, index = user_data
+            current = node.params[name]["value"]
+            if isinstance(current, tuple):
+                current = list(current)
+                node.params[name]["value"] = current
+            current[index] = value
+        else:
+            node, name = user_data
+            node.params[name]["value"] = value
 
     def _pan(self, dx, dy):
         for ui in self.dpg_node.values():

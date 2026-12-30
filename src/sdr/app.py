@@ -18,6 +18,7 @@ from sdr.ui.toolbar import Toolbar, ToolbarItemType
 
 class App:
     NODE_FACTORIES: dict[str, Callable[[], Node]] = {
+        "Empty": Node.empty,
         "Const": lambda: Node.const(0.0),
         "Oscillating": Node.oscillating,
         "Low Pass Filter": Node.lpf,
@@ -41,18 +42,26 @@ class App:
             parent=win,
             node_factories=self.NODE_FACTORIES,
             on_expand=self.open_sub_editor,
-            func_registry=self.func_registry,
+            func_registry=self.simulator.func_registry,
         )
         editor.window = win
 
         def _on_close(sender, app_data, user_data):
             self.sub_editors.pop(key, None)
+            dpg.delete_item(editor.handler_registry)
+            dpg.delete_item(win)
 
         dpg.configure_item(win, on_close=_on_close)
         self.sub_editors[key] = editor
 
     def add_node(self, node: Node, tag=None):
         return self.editor.add_node(node, tag=tag)
+
+    def add_func(self, id: str, func: Callable[..., Any]):
+        self.simulator.add_func(id, func)
+
+    def add_funcs(self, module):
+        self.simulator.add_funcs(module)
 
     def connect(self, src, out, dst, inp):
         return self.editor.connect(src, out, dst, inp)
@@ -64,7 +73,9 @@ class App:
         if data is None:
             data = FileManager.deserialize()
 
-        self.simulator.deserialize(data, self.func_registry, self.pattern_registry)
+        self.simulator.deserialize(
+            data, self.simulator.func_registry, self.pattern_registry
+        )
 
         for link in list(self.editor.link_edges.keys()):
             dpg.delete_item(link)
@@ -78,9 +89,6 @@ class App:
 
         self.editor.graph = self.simulator.graph
         self.editor._populate_from_graph()
-
-    def add_func(self, id: str, factory: Callable[[], Callable]):
-        self.func_registry[id] = factory
 
     def add_pattern(self, name: str, pattern: Callable[..., Any]):
         self.pattern_registry[name] = pattern
@@ -130,7 +138,6 @@ class App:
         self.toolbar = Toolbar(self.window)
         self.menu_bar = dpg.add_menu_bar(parent=self.window)
 
-        self.func_registry: dict[str, Callable[[], Callable]] = {}
         self.pattern_registry: dict[str, Callable[..., Any]] = {}
         self.simulator = Simulator(start=start, end=end, fs=fs, block_size=10000)
 
@@ -140,7 +147,7 @@ class App:
             node_factories=self.NODE_FACTORIES,
             on_expand=self.open_sub_editor,
             with_zoom_bar=False,
-            func_registry=self.func_registry,
+            func_registry=self.simulator.func_registry,
         )
         self.sub_editors: dict[int, NodeEditor] = {}
 

@@ -29,14 +29,6 @@ class Graph:
     inputs: dict[str, tuple[int | str, str]] = field(default_factory=dict)
     outputs: dict[str, tuple[int | str, str]] = field(default_factory=dict)
 
-    # Populated by get_flat_order(): every composite boundary resolved
-    # into direct leaf-to-leaf edges, so execution order follows the
-    # real (acyclic) data dependencies instead of whichever composite
-    # node a leaf happens to sit in. Two composite nodes can look
-    # mutually dependent (each needs an output the other produces)
-    # even when none of their actual leaf nodes form a cycle, because
-    # a composite's inputs gate ALL of its outputs at once, including
-    # ones that don't really depend on that input.
     flat_nodes: dict[int | str, Node] = field(default_factory=dict)
     flat_order: list[tuple[int | str, Node]] = field(default_factory=list)
     incoming_edges: dict[int | str, list["Edge"]] = field(default_factory=dict)

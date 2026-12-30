@@ -1,14 +1,7 @@
 import numpy as np
 
-from sdr.app import App
-from sdr.node import Graph
-from sdr.node import Node
 from sdr.node.funcs import *
-from sdr.storage import Vector
 
-a = 0
-b = 3000
-n = 10
 f_c = 0.435
 symbol_rate = 1 / 20
 p = np.pi
@@ -20,7 +13,7 @@ d = 5e5
 A = 1
 angle = np.pi / 2
 Z0 = 50
-Q = 8
+Q = 4
 
 
 def Z(f):  # antenna impedance
@@ -78,26 +71,5 @@ def calc_angle_dist(gs_pos, sat_pos, t, _):
     return {
         "distance": dist,
         "angle": angle,
+        "over_horizon": [a > 0 and a < np.pi for a in angle],
     }
-
-
-app = App(a, b, n, scale=1.6)
-app.add_pattern("F", F)
-
-app.add_func("const", lambda: const_value)
-app.add_func("oscillating", lambda: signal_generator_cos)
-app.add_func("lpf", lambda: lpf)
-app.add_func("mixer", lambda: mixer)
-app.add_func("shift", lambda: shift)
-app.add_func("modulator", lambda: OOK_BASK)
-app.add_func("demodulator", lambda: demodulate_BASK)
-app.add_func("orbiting", lambda: orbiting)
-
-app.add_func("transmitter", lambda: tx_antenna)
-app.add_func("receiver", lambda: rx_antenna)
-app.add_func("message_length", lambda: msg_len)
-app.add_func("calc_angle_dist", lambda: calc_angle_dist)
-
-app.start(
-    "RF Physics Sim", json_file="/home/simenmathiesen/Documents/fysikk/sdr/test.json"
-)

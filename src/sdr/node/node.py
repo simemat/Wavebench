@@ -35,6 +35,12 @@ class Node:
         self.func_id = func_id
         self.func = func_registry[func_id]
 
+    def empty(label: str = "Empty Node"):
+        node = Node(
+            label=label,
+        )
+        return node
+
     @staticmethod
     def const(
         value: Any,
@@ -274,6 +280,28 @@ class Node:
                 "trajectory",
             ],
             func=orbiting,
+            func_id=func_id,
+            stateful=True,
+        )
+        return node
+
+    @staticmethod
+    def ground_station(
+        position: tuple[float, float, float],
+        label: str = "Ground Station",
+        func_id: str = "ground_station",
+    ):
+
+        node = Node(
+            label=label,
+            inputs=["sat_pos", "sat_angle", "uplink_freq", "downlink_freq"],
+            params={
+                "position": {"value": position, "type": ParamType.Vector},
+            },
+            outputs=[
+                "linked",
+            ],
+            func=ground_station,
             func_id=func_id,
             stateful=True,
         )
