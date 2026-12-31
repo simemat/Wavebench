@@ -12,7 +12,7 @@ from sdr.ui.debug import DebugView
 from sdr.ui.editor import NodeEditor
 from sdr.ui.panels import PanelManager
 from sdr.ui.plot import GraphView
-from sdr.ui.theme import apply_scale, zoom_font
+from sdr.ui.theme import apply_scale, get_font
 from sdr.ui.toolbar import Toolbar, ToolbarItemType
 
 
@@ -74,7 +74,7 @@ class App:
             data = FileManager.deserialize()
 
         self.simulator.deserialize(
-            data, self.simulator.func_registry, self.pattern_registry
+            data, self.simulator.func_registry, self.simulator.store.pattern_registry
         )
 
         for link in list(self.editor.link_edges.keys()):
@@ -91,7 +91,7 @@ class App:
         self.editor._populate_from_graph()
 
     def add_pattern(self, name: str, pattern: Callable[..., Any]):
-        self.pattern_registry[name] = pattern
+        self.simulator.store.add_pattern(name, pattern)
 
     def data_view(self):
         pass
@@ -127,7 +127,7 @@ class App:
     ):
         dpg.create_context()
 
-        font = zoom_font(1.0)
+        font = get_font(1.0)
         if font is not None:
             dpg.bind_font(font)
 
@@ -138,7 +138,6 @@ class App:
         self.toolbar = Toolbar(self.window)
         self.menu_bar = dpg.add_menu_bar(parent=self.window)
 
-        self.pattern_registry: dict[str, Callable[..., Any]] = {}
         self.simulator = Simulator(start=start, end=end, fs=fs, block_size=10000)
 
         self.editor = NodeEditor(

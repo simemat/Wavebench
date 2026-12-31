@@ -110,7 +110,6 @@ class Simulator:
     @staticmethod
     def _build_node(n: dict, func_registry: dict[str, Callable[[], Callable]]) -> Node:
         func_id = n["func_id"]
-        print(func_registry)
         func = func_registry[func_id] if func_id is not None else None
 
         params = {}

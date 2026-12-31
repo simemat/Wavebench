@@ -128,7 +128,13 @@ def orbiting(position, trajectory, mass, t, outputs, state):
     }
 
 
-def ground_station(
-    sat_pos, sat_angle, uplink_freq, downlink_freq, position, t, outputs, state
-):
-    return {outputs[0]: 0}
+def ground_station(position, t, outputs, state):
+    position = state.get("position", position)
+    if type(position) is tuple:
+        position = Vector(np.asarray(position, dtype=np.float64))
+
+    EARTH_ROT_Z = 0.4651
+
+    position[::2] += EARTH_ROT_Z * t
+
+    return {outputs[0]: position}

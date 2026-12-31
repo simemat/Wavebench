@@ -40,7 +40,7 @@ def through_antenna(signal, t):
     return np.fft.irfft(out, len(signal))
 
 
-def tx_antenna(signal, distance, angle, t, _):
+def tx_antenna(signal, distance, angle, t, outputs):
     currents = through_antenna(signal, t)
     return {"field": np.real(E(currents, angle, distance, t))}
 
@@ -49,16 +49,16 @@ def V_oc(E, angle):
     return E * (wavelength / np.pi) * F(angle)
 
 
-def rx_antenna(E, angle, t, _):
+def rx_antenna(E, angle, t, outputs):
     v_oc = V_oc(E, angle)
     return {"voltage": Z0 * through_antenna(v_oc, t)}
 
 
-def msg_len(msg, *args):
+def msg_len(message, t, outputs):
     return {"message_length": len(msg)}
 
 
-def calc_angle_dist(gs_pos, sat_pos, t, _):
+def calc_angle_dist(gs_pos, sat_pos, t, outputs):
     bv = sat_pos.values
     av = np.broadcast_to(gs_pos.values, bv.shape)
     a = np.linalg.norm(av, axis=1)

@@ -60,6 +60,11 @@ class Plot:
                 parent=popup,
             )
             dpg.add_text(f"{c} component", parent=popup)
-        dpg.add_button(label="Create", callback=self.create, parent=popup)
+        dpg.add_button(
+            label="Create",
+            callback=self.create,
+            parent=popup,
+            user_data=self.store.pattern_registry,
+        )
 
         self.components = res

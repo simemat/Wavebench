@@ -22,7 +22,7 @@ class Node:
     label: str
     inputs: list[str] = field(default_factory=list)
     outputs: list[str] = field(default_factory=list)
-    params: dict[dict[str, Any]] = field(default_factory=dict)
+    params: dict[str, dict[str, Any]] = field(default_factory=dict)
     func: Callable[..., dict[str, Any]] | None = None
     func_id: str | None = None
     values: dict[str, Any] = field(default_factory=dict)
@@ -30,6 +30,9 @@ class Node:
     state: dict[str, Any] = field(default_factory=dict)
     const_outputs: set[str] = field(default_factory=set)
     graph: "Graph | None" = field(default=None)
+
+    def set_stateful(self, val: bool):
+        self.stateful = True
 
     def update_func(self, func_id: str, func_registry):
         self.func_id = func_id
@@ -214,7 +217,7 @@ class Node:
         func_id="demodulator",
     ):
         if inputs is None:
-            inputs = ["I_filtered_signal", "Q_filtered_signal", "message_length"]
+            inputs = ["i_filtered", "q_filtered", "message_length"]
 
         params = {"symbol_rate": {"value": symbol_rate, "width": 200}}
 
@@ -298,9 +301,6 @@ class Node:
             params={
                 "position": {"value": position, "type": ParamType.Vector},
             },
-            outputs=[
-                "linked",
-            ],
             func=ground_station,
             func_id=func_id,
             stateful=True,

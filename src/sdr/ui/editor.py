@@ -5,7 +5,8 @@ import dearpygui.dearpygui as dpg
 
 from sdr.node import Edge, Graph
 from sdr.node import Node, ParamType
-from sdr.ui.theme import node_zoom_theme, zoom_font
+from sdr.ui.edit_node import EditNodePopup
+from sdr.ui.theme import get_font, node_zoom_theme, zoom_font
 
 
 class NodeEditor:
@@ -31,6 +32,7 @@ class NodeEditor:
         self.link_edges: dict[int | str, Edge] = {}
         self.id_to_ui: dict[int | str, int | str] = {}
         self.context_menu = None
+        self.edit_node_popup = EditNodePopup(self)
         self.zoom = 1.0
         self.zoom_label = None
         self._zoom_theme = None
@@ -94,57 +96,34 @@ class NodeEditor:
         self.id_to_ui[node_id] = ui
 
         for name in node.inputs:
-            pin_tag = f"pin_in_{ui}_{name}"
-            pin = dpg.add_node_attribute(
-                label=name,
-                parent=ui,
-                attribute_type=dpg.mvNode_Attr_Input,
-                tag=pin_tag,
-            )
-            self.pin_meta[pin_tag] = (node_id, name, "in")
-            dpg.add_text(name, parent=pin)
+            self._add_pin(node, ui, name, "in")
 
         row = dpg.add_node_attribute(
             parent=ui, attribute_type=dpg.mvNode_Attr_Static, tag=f"param_row_{ui}"
         )
-        with dpg.group(horizontal=True, parent=row):
-            dpg.add_text("Parameters")
-            dpg.add_button(
-                label="+",
-                width=max(1, int(24 * self.zoom)),
-                user_data=(node, node_id, ui),
-                callback=self.on_node_param,
-            )
 
         for name, attrs in node.params.items():
             self._add_param_row(name, attrs, row, ui, node)
         for name in node.outputs:
-            pin_tag = f"pin_out_{ui}_{name}"
-            pin = dpg.add_node_attribute(
-                label=name,
-                parent=ui,
-                attribute_type=dpg.mvNode_Attr_Output,
-                tag=pin_tag,
-            )
-            self.pin_meta[pin_tag] = (node_id, name, "out")
-            dpg.add_text(name, parent=pin)
-
-        if self.func_registry is not None:
-            row = dpg.add_node_attribute(
-                parent=ui, attribute_type=dpg.mvNode_Attr_Static
-            )
-            dpg.add_text("Func", parent=row)
-            dpg.add_combo(
-                default_value=node.func_id if node.func_id else "",
-                items=list(self.func_registry.keys()),
-                parent=row,
-                width=200,
-                user_data=(node, self.func_registry),
-                callback=lambda s, a, u: u[0].update_func(a, u[1]),
-            )
+            self._add_pin(node, ui, name, "out")
 
         self._bind_zoom_font(ui)
         return ui
+
+    def _add_pin(self, node, ui, name, direction):
+        prefix = "in" if direction == "in" else "out"
+        pin_tag = f"pin_{prefix}_{ui}_{name}"
+        pin = dpg.add_node_attribute(
+            label=name,
+            parent=ui,
+            attribute_type=dpg.mvNode_Attr_Input
+            if direction == "in"
+            else dpg.mvNode_Attr_Output,
+            tag=pin_tag,
+        )
+        self.pin_meta[pin_tag] = (node, name, direction)
+        dpg.add_text(name, parent=pin)
+        return pin
 
     def _add_param_row(self, name, attrs, row, ui, node):
         width = self._param_width(attrs)
@@ -176,39 +155,6 @@ class NodeEditor:
                 input_float(i, attrs["value"][i], param_tag + n, (node, name, i))
         else:
             input_float(name, attrs["value"], param_tag, (node, name))
-
-    def on_node_param(self, sender, app_data, user_data):
-        node, node_id, ui = user_data
-
-        def add_param(sender, app_data, user_data):
-            name_id, param_type_id = user_data
-            name, param_type = dpg.get_values([name_id, param_type_id])
-            ptype = ParamType[param_type]
-            default = {"Float": 0.0, "String": "", "Vector": (0.0, 0.0, 0.0)}[
-                param_type
-            ]
-            param_row = f"param_row_{ui}"
-            attrs = {
-                "value": default,
-                "type": ptype,
-                "width": 150,
-            }
-            node.params[name] = attrs
-            self._add_param_row(name, attrs, param_row, ui, node)
-
-        pos = dpg.get_item_pos(sender)
-        with dpg.window(label="Node Parameter", popup=True, autosize=True, pos=pos):
-            with dpg.group(horizontal=True):
-                name = dpg.add_input_text(hint="Node Name", width=150)
-
-            with dpg.group(horizontal=True):
-                dpg.add_text("Node Type")
-                param_type = dpg.add_combo(
-                    items=list(ParamType.__members__.keys()), width=120
-                )
-            dpg.add_button(
-                label="Add", user_data=(name, param_type), callback=add_param
-            )
 
     def connect(
         self, src: Node | int | str, out: str, dst: Node | int | str, inp: str
@@ -315,6 +261,12 @@ class NodeEditor:
                         ),
                         user_data=node,
                     )
+                dpg.add_button(
+                    label="Edit Node",
+                    parent=self.context_menu,
+                    user_data=(node, node_id),
+                    callback=self.edit_node_popup.from_callback,
+                )
 
     def _param_width(self, attrs) -> int:
         return max(1, int((attrs.get("width") or 150) * self.zoom))

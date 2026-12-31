@@ -150,6 +150,7 @@ class DataStorage:
     store: dict[int | str, Series] = field(default_factory=dict)
     vector_store: dict[int | str, Axis] = field(default_factory=dict)
     block_size: int = 3000
+    pattern_registry: dict[str, Callable[..., Any]] = field(default_factory=dict)
 
     def add_store(self, id: int | str, xlabel="x", ylabel="y"):
         series = self.store.get(id)
@@ -224,6 +225,9 @@ class DataStorage:
             return -1
 
         return (series.x, series.y)
+
+    def add_pattern(self, name: str, pattern: Callable[..., Any]):
+        self.pattern_registry[name] = pattern
 
     def serializable(self):
         return {

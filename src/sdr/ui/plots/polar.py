@@ -21,6 +21,7 @@ class PolarPlot(Plot):
         sign = "-" if frac < 0 else ""
         num = abs(frac.numerator)
         top = "π" if num == 1 else f"{num}π"
+
         return (
             f"{sign}{top}"
             if frac.denominator == 1

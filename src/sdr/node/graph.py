@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from graphlib import TopologicalSorter
+import inspect
 
 import numpy as np
 
@@ -115,9 +116,6 @@ class Graph:
         return e
 
     def run_flat(self, t):
-        """Run every leaf node once, in the order get_flat_order()
-        computed, then refresh each composite node's own .values from
-        its (already resolved) leaf sources for UI/storage purposes."""
         for n_id, node in self.flat_order:
             edge_by_inp = {
                 e.inp: self.flat_nodes[e.src].values.get(e.out)
@@ -126,18 +124,33 @@ class Graph:
             }
 
             if node.func is None:
-                # Placeholder node (a composite's declared input): just
-                # holds whatever value flowed in, nothing to compute.
                 node.values = edge_by_inp
                 continue
 
-            inputs = [edge_by_inp[name] for name in node.inputs]
-            params = [p["value"] for name, p in node.params.items()]
+            inputs = {name: edge_by_inp[name] for name in node.inputs}
+            params = {name: p["value"] for name, p in node.params.items()}
+
+            parameters = {
+                p: inputs.get(p, params.get(p))
+                for p in list(inspect.signature(node.func).parameters.keys())
+            }
+            clean_params = {
+                k: v for k, v in parameters.items() if v is not None and k is not None
+            }
 
             if node.stateful:
-                node.values = node.func(*inputs, *params, t, node.outputs, node.state)
+                node.values = node.func(
+                    **clean_params,
+                    t=t,
+                    outputs=node.outputs,
+                    state=node.state,
+                )
             else:
-                node.values = node.func(*inputs, *params, t, node.outputs)
+                node.values = node.func(
+                    **clean_params,
+                    t=t,
+                    outputs=node.outputs,
+                )
 
         for comp_id, sources in self.composite_sources.items():
             self.composite_nodes[comp_id].values = {
