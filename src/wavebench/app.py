@@ -77,6 +77,10 @@ class App:
             data, self.simulator.func_registry, self.simulator.store.pattern_registry
         )
 
+        # deserialize() rebuilds self.simulator.graph as a new object;
+        # graph_view held a reference to the old one.
+        self.graph_view.graph = self.simulator.graph
+
         for link in list(self.editor.link_edges.keys()):
             dpg.delete_item(link)
         self.editor.link_edges.clear()
@@ -151,7 +155,7 @@ class App:
         self.sub_editors: dict[int, NodeEditor] = {}
 
         self.panels = PanelManager(self.window, self.editor.node_editor)
-        self.graph_view = GraphView(self.simulator.store, self.window)
+        self.graph_view = GraphView(self.simulator.graph, self.simulator.store, self.window)
         self.debug_view = DebugView(self.simulator.graph)
         self._run_thread = None
 

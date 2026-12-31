@@ -1,6 +1,9 @@
+import itertools
+
 import dearpygui.dearpygui as dpg
 import numpy as np
 
+from wavebench.node import Graph
 from wavebench.storage import DataStorage
 from wavebench.ui.plots.base import Plot
 from wavebench.ui.plots.constellation import ConstellationPlot
@@ -19,16 +22,44 @@ CHART_TYPES: dict[str, type[Plot]] = {
 
 
 class GraphView:
-    def __init__(self, graph_data: DataStorage, window):
+    def __init__(self, graph: Graph, graph_data: DataStorage, window):
+        self.graph = graph
         self.plots = None
         self.store = graph_data
-        # raw series: content key -> dpg plot id. chart plots: dpg plot id -> owning Plot.
+        # raw series: data key -> dpg plot id. chart plots: dpg plot id -> owning Plot.
         self.plot_series: dict[str | int, str | int | Plot] = dict()
+        # data key -> generated dpg tag for its line series. Generated once,
+        # never parsed back apart - decoupled from the data key's format.
+        self.series_tag: dict[str | int, str] = dict()
+        self._tag_counter = itertools.count()
+        # data key -> "{node.label}_{output}", rebuilt in build()/_build_display_map()
+        self._display: dict[str | int, str] = dict()
+        # data key -> originating node id, for sort/grouping (no string parsing)
+        self._node_of: dict[str | int, int | str] = dict()
         self.group = None
         self.window = window
         self.popup = None
         self.cbar = None
         self.chart_plots: dict[str, Plot] = dict()
+
+    def _build_display_map(self):
+        """Walk the graph once to resolve data key -> (node id, label) without
+        parsing the key string apart. Mirrors how simulator.py built the key."""
+        self._display.clear()
+        self._node_of.clear()
+        for n_id, node in self.graph.all_nodes_with_ids():
+            for v in node.outputs:
+                key = f"{n_id}_{v}"
+                if key in self.store.store:
+                    self._display[key] = f"{node.label}_{v}"
+                    self._node_of[key] = n_id
+
+    def _tag_for(self, key: str | int) -> str:
+        tag = self.series_tag.get(key)
+        if tag is None:
+            tag = f"series_{next(self._tag_counter)}"
+            self.series_tag[key] = tag
+        return tag
 
     def update_data(self):
         if self.store is None:
@@ -64,7 +95,7 @@ class GraphView:
             y = np.asarray(series.y.get())
             if y.ndim > 1:
                 y = y[:, -1]
-            dpg.set_value(f"series_{key}", [series.x.get(), y])
+            dpg.set_value(self.series_tag[key], [series.x.get(), y])
 
     def build(self, parent):
         self.group = dpg.add_child_window(
@@ -75,14 +106,15 @@ class GraphView:
             dpg.add_text(label="Run simulator first to plot data", parent=self.group)
             return
 
+        self._build_display_map()
         keys = list(self.store.store.keys())
-        keys.sort(key=lambda x: int(x.split("_")[0]))
+        keys.sort(key=lambda k: self._node_of.get(k, 0))
 
         with dpg.menu_bar(parent=self.group):
             with dpg.menu(label="Series", tag="series_menu"):
                 for key in keys:
                     dpg.add_menu_item(
-                        label=str(key),
+                        label=self._display.get(key, str(key)),
                         check=True,
                         default_value=key in list(self.plot_series.keys()),
                         user_data=key,
@@ -142,7 +174,7 @@ class GraphView:
         if key != "":
             if key in list(self.plot_series.keys()):
                 plot = self.plot_series.pop(key)
-                dpg.delete_item(f"series_{key}")
+                dpg.delete_item(self.series_tag.pop(key))
                 dpg.delete_item(plot)
                 dpg.configure_item(self.plots, rows=len(self.plot_series))
                 return
@@ -165,8 +197,8 @@ class GraphView:
                 dpg.add_line_series(
                     x,
                     y,
-                    label=key,
-                    tag=f"series_{key}",
+                    label=self._display.get(key, str(key)),
+                    tag=self._tag_for(key),
                 )
 
             return

@@ -6,11 +6,6 @@ import numpy as np
 
 from wavebench.node import Node
 
-# Node ids double as dpg item tags, which live in one process-wide namespace
-# shared by every Graph (main graph and every composite node's subgraph).
-# Track used ids globally so two graphs never hand out the same id.
-_used_ids: set[int | str] = set()
-
 
 @dataclass(frozen=True)
 class Edge:
@@ -89,10 +84,9 @@ class Graph:
     def add_node(self, node: Node, id: int | str | None = None) -> int | str:
         if id is None:
             id = np.random.randint(0, 1_000_000)
-            while id in _used_ids:
+            while id in self.nodes:
                 id = np.random.randint(0, 1_000_000)
         self.nodes[id] = node
-        _used_ids.add(id)
         return id
 
     def _resolve_id(self, n: Node | int | str):

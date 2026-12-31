@@ -80,17 +80,16 @@ class NodeEditor:
         self._auto_layout(col_width=500, row_height=250)
 
     def add_node(self, node: Node, tag: int | str | None = None) -> int | str:
+        # dpg always assigns its own widget tag - node ids are a graph/
+        # serialization concern only, never fed into dpg's tag= kwarg, so
+        # Graph never has to dodge dearpygui's global tag namespace.
+        ui = dpg.add_node(label=node.label, parent=self.node_editor)
         if tag is not None:
             node_id = tag
-            ui = dpg.add_node(
-                label=node.label, parent=self.node_editor, tag=f"node_{tag}"
-            )
             if self.graph.nodes.get(node_id) is not node:
                 self.graph.add_node(node, node_id)
         else:
-            ui = dpg.add_node(label=node.label, parent=self.node_editor)
-            node_id = ui
-            self.graph.add_node(node, node_id)
+            node_id = self.graph.add_node(node)
 
         self.dpg_node[node] = ui
         self.id_to_ui[node_id] = ui
