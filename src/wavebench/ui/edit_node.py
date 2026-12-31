@@ -1,7 +1,7 @@
 import dearpygui.dearpygui as dpg
 
-from sdr.node import ParamType
-from sdr.ui.theme import get_font
+from wavebench.node import ParamType
+from wavebench.ui.theme import get_font
 
 
 class EditNodePopup:

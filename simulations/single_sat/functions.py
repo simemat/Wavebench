@@ -1,6 +1,6 @@
 import numpy as np
 
-from sdr.node.funcs import *
+from wavebench.node.funcs import *
 
 f_c = 0.435
 symbol_rate = 1 / 20

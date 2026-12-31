@@ -3,10 +3,10 @@ from graphlib import CycleError, TopologicalSorter
 
 import dearpygui.dearpygui as dpg
 
-from sdr.node import Edge, Graph
-from sdr.node import Node, ParamType
-from sdr.ui.edit_node import EditNodePopup
-from sdr.ui.theme import get_font, node_zoom_theme, zoom_font
+from wavebench.node import Edge, Graph
+from wavebench.node import Node, ParamType
+from wavebench.ui.edit_node import EditNodePopup
+from wavebench.ui.theme import get_font, node_zoom_theme, zoom_font
 
 
 class NodeEditor:

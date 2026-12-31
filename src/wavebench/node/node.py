@@ -5,10 +5,10 @@ from collections.abc import Callable
 
 import numpy as np
 
-from sdr.node.funcs import *
+from wavebench.node.funcs import *
 
 if TYPE_CHECKING:
-    from sdr.node.graph import Graph
+    from wavebench.node.graph import Graph
 
 
 class ParamType(Enum):

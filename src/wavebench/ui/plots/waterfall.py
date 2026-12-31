@@ -3,8 +3,8 @@ import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
 
-from sdr.storage import DataStorage
-from sdr.ui.plots.base import Plot
+from wavebench.storage import DataStorage
+from wavebench.ui.plots.base import Plot
 
 MAX_ROWS = 2048
 

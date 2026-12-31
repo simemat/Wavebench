@@ -10,12 +10,12 @@ import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
 
-from sdr.file import FileManager
-from sdr.node import Graph
-from sdr.node import Node
-from sdr.node import ParamType
-from sdr.storage import DataStorage
-from sdr.storage import Vector
+from wavebench.file import FileManager
+from wavebench.node import Graph
+from wavebench.node import Node
+from wavebench.node import ParamType
+from wavebench.storage import DataStorage
+from wavebench.storage import Vector
 
 
 @dataclass()

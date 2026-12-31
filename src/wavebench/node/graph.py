@@ -4,7 +4,7 @@ import inspect
 
 import numpy as np
 
-from sdr.node import Node
+from wavebench.node import Node
 
 # Node ids double as dpg item tags, which live in one process-wide namespace
 # shared by every Graph (main graph and every composite node's subgraph).

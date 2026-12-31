@@ -5,7 +5,7 @@ from collections import deque
 import dearpygui.dearpygui as dpg
 import numpy as np
 
-from sdr.ui.plots.base import Plot
+from wavebench.ui.plots.base import Plot
 
 GM = 6.674e-11 * 5.9722e24
 R_EARTH = 6.371e6

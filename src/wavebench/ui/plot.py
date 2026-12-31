@@ -1,13 +1,13 @@
 import dearpygui.dearpygui as dpg
 import numpy as np
 
-from sdr.storage import DataStorage
-from sdr.ui.plots.base import Plot
-from sdr.ui.plots.constellation import ConstellationPlot
-from sdr.ui.plots.orbit import OrbitPlot
-from sdr.ui.plots.polar import PolarPlot
-from sdr.ui.plots.spectrum import SpectrumPlot
-from sdr.ui.plots.waterfall import WaterfallPlot
+from wavebench.storage import DataStorage
+from wavebench.ui.plots.base import Plot
+from wavebench.ui.plots.constellation import ConstellationPlot
+from wavebench.ui.plots.orbit import OrbitPlot
+from wavebench.ui.plots.polar import PolarPlot
+from wavebench.ui.plots.spectrum import SpectrumPlot
+from wavebench.ui.plots.waterfall import WaterfallPlot
 
 CHART_TYPES: dict[str, type[Plot]] = {
     "waterfall": WaterfallPlot,

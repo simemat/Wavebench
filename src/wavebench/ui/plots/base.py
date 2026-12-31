@@ -1,6 +1,6 @@
 import dearpygui.dearpygui as dpg
 
-from sdr.storage import DataStorage
+from wavebench.storage import DataStorage
 
 
 class Plot:

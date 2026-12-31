@@ -5,15 +5,15 @@ from typing import Any
 
 import dearpygui.dearpygui as dpg
 
-from sdr.file import FileManager
-from sdr.node import Node
-from sdr.simulator import Simulator
-from sdr.ui.debug import DebugView
-from sdr.ui.editor import NodeEditor
-from sdr.ui.panels import PanelManager
-from sdr.ui.plot import GraphView
-from sdr.ui.theme import apply_scale, get_font
-from sdr.ui.toolbar import Toolbar, ToolbarItemType
+from wavebench.file import FileManager
+from wavebench.node import Node
+from wavebench.simulator import Simulator
+from wavebench.ui.debug import DebugView
+from wavebench.ui.editor import NodeEditor
+from wavebench.ui.panels import PanelManager
+from wavebench.ui.plot import GraphView
+from wavebench.ui.theme import apply_scale, get_font
+from wavebench.ui.toolbar import Toolbar, ToolbarItemType
 
 
 class App:

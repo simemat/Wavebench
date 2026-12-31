@@ -3,7 +3,7 @@ from numpy.typing import NDArray
 from scipy.signal import butter, sosfilt, sosfilt_zi
 from scipy.ndimage import minimum_filter1d, maximum_filter1d
 
-from sdr.storage import Vector
+from wavebench.storage import Vector
 
 
 def const_value(value, t, outputs: list[str]):

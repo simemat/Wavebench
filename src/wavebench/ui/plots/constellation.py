@@ -2,7 +2,7 @@ import dearpygui.dearpygui as dpg
 import numpy as np
 from numpy import float64
 
-from sdr.ui.plots.base import Plot
+from wavebench.ui.plots.base import Plot
 
 
 class ConstellationPlot(Plot):

@@ -2,7 +2,7 @@ import dearpygui.dearpygui as dpg
 import numpy as np
 
 from fractions import Fraction
-from sdr.ui.plots.base import Plot
+from wavebench.ui.plots.base import Plot
 
 
 class PolarPlot(Plot):
